@@ -73,7 +73,7 @@
           <form id="formLoginSiswa" onsubmit="handleLoginSiswa(event)" class="space-y-4">
             <div>
               <label class="block text-xs font-semibold text-slate-600 mb-1">NIS / NISN Siswa</label>
-              <input type="text" id="inputNis" required placeholder="Contoh: 1001" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-500 outline-none text-sm" />
+              <input type="text" id="inputNis" required placeholder="Masukkan NIS atau NISN" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-500 outline-none text-sm" />
             </div>
             <button type="submit" class="w-full bg-emerald-700 hover:bg-emerald-800 text-white font-bold py-2.5 rounded-xl text-sm transition">
               Masuk sebagai Siswa
@@ -320,7 +320,7 @@
       <!-- TAB: DATA SISWA (KHUSUS ADMIN) -->
       <div id="staffSiswaPanel" class="hidden grid lg:grid-cols-3 gap-6">
         <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-3 h-fit">
-          <h3 class="font-bold text-sm text-slate-800">Tambah / Impor Data Siswa</h3>
+          <h3 class="font-bold text-sm text-slate-800">Tambah Data Siswa Manual</h3>
           <form onsubmit="addSiswa(event)" class="space-y-3">
             <input type="text" id="sNis" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" placeholder="NIS / NISN" />
             <input type="text" id="sNama" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" placeholder="Nama Lengkap Siswa" />
@@ -333,7 +333,8 @@
           <table class="w-full text-xs text-left border-collapse">
             <thead>
               <tr class="bg-slate-100">
-                <th class="p-2 border">NIS/NISN</th>
+                <th class="p-2 border">NIS</th>
+                <th class="p-2 border">NISN</th>
                 <th class="p-2 border">Nama</th>
                 <th class="p-2 border">Kelas</th>
                 <th class="p-2 border text-center">Aksi</th>
@@ -372,7 +373,7 @@
         <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-3">
           <h3 class="font-bold text-sm text-slate-800">Koneksi Firebase Firestore (Opsional)</h3>
           <p class="text-[11px] text-slate-500">
-            Tempel JSON konfigurasi Firebase proyek Anda (misalnya <b>database-absensi-785e5</b>) agar data siswa, guru, materi, kuis, dan nilai tersinkron otomatis.
+            Tempel JSON konfigurasi Firebase proyek Anda (<b>database-absensi-785e5</b>) agar data siswa dari koleksi <b>absensi_mts/main_data</b> serta data guru, materi, kuis, dan nilai tersinkron otomatis.
           </p>
           <textarea id="setFirebaseConfig" rows="6" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono text-[11px]" placeholder='{"apiKey":"...","authDomain":"...","projectId":"...","appId":"..."}'></textarea>
           <div class="flex gap-2">
@@ -387,7 +388,7 @@
 
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
-    import { getFirestore, collection, getDocs, setDoc, doc, deleteDoc } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+    import { getFirestore, collection, getDocs, getDoc, setDoc, doc, deleteDoc } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
 
     // =====================================================
     // STATE & DEFAULT DATA
@@ -405,9 +406,9 @@
         { id: "g2", nama: "Ibu Siti Maryam, S.Pd", username: "bindo01", pin: "5678", mapel: "Bahasa Indonesia" }
       ],
       siswa: [
-        { id: "s1", nis: "1001", nama: "Ahmad Rizky", kelas: "7A" },
-        { id: "s2", nis: "1002", nama: "Siti Nurhaliza", kelas: "8A" },
-        { id: "s3", nis: "1003", nama: "Budi Santoso", kelas: "9A" }
+        { id: "s1", nis: "1001", nisn: "", nama: "Ahmad Rizky", kelas: "7A" },
+        { id: "s2", nis: "1002", nisn: "", nama: "Siti Nurhaliza", kelas: "8A" },
+        { id: "s3", nis: "1003", nisn: "", nama: "Budi Santoso", kelas: "9A" }
       ],
       materi: [
         {
@@ -463,19 +464,69 @@
     async function syncFromFirestore() {
       if (!fsDb) return;
       try {
-        // 1. Baca siswa dari koleksi "siswa" (sama dengan aplikasi absensi)
-        const snapSiswa = await getDocs(collection(fsDb, "siswa"));
-        if (!snapSiswa.empty) {
-          dbData.siswa = snapSiswa.docs.map(d => {
-            const x = d.data();
-            return {
-              id: d.id,
-              nis: String(x.nis || x.nisn || d.id),
-              nama: x.nama || x.name || "Tanpa Nama",
-              kelas: String(x.kelas || x.class || "Umum")
-            };
+        // 1. Baca langsung dari koleksi "absensi_mts" -> dokumen "main_data"
+        const mainSnap = await getDoc(doc(fsDb, "absensi_mts", "main_data"));
+        if (mainSnap.exists()) {
+          const data = mainSnap.data();
+
+          // Buat peta nama kelas dari array kelas (jika tersedia di main_data)
+          const classMap = {};
+          const classList = Array.isArray(data.classes)
+            ? data.classes
+            : (Array.isArray(data.kelas) ? data.kelas : []);
+          classList.forEach(c => {
+            if (c && c.id) classMap[c.id] = c.nama || c.name || c.id;
           });
+
+          // Deteksi otomatis array siswa di dalam main_data
+          let rawStudents = Array.isArray(data.students)
+            ? data.students
+            : (Array.isArray(data.siswa) ? data.siswa : []);
+
+          if (rawStudents.length === 0) {
+            for (const key of Object.keys(data)) {
+              const val = data[key];
+              if (Array.isArray(val) && val.length > 0 && val[0] && typeof val[0] === "object") {
+                if ("nama" in val[0] && ("nis" in val[0] || "nisn" in val[0])) {
+                  rawStudents = val;
+                  break;
+                }
+              }
+            }
+          }
+
+          if (rawStudents.length > 0) {
+            dbData.siswa = rawStudents
+              .filter(x => x && (!x.status || String(x.status).toLowerCase() === "aktif"))
+              .map(x => ({
+                id: x.id || "",
+                nis: String(x.nis || x.nisn || "").trim(),
+                nisn: String(x.nisn || "").trim(),
+                nama: x.nama || x.name || "Tanpa Nama",
+                kelas: classMap[x.kelasId] || String(x.kelas || x.class || "Umum")
+              }));
+            const badge = document.getElementById("syncStatusBadge");
+            if (badge) {
+              badge.textContent = "● Terhubung • " + dbData.siswa.length + " siswa aktif disinkronkan dari absensi_mts";
+            }
+          }
+        } else {
+          // Fallback: cek koleksi "siswa" jika main_data tidak ada
+          const snapSiswa = await getDocs(collection(fsDb, "siswa"));
+          if (!snapSiswa.empty) {
+            dbData.siswa = snapSiswa.docs.map(d => {
+              const x = d.data();
+              return {
+                id: d.id,
+                nis: String(x.nis || x.nisn || d.id).trim(),
+                nisn: String(x.nisn || "").trim(),
+                nama: x.nama || x.name || "Tanpa Nama",
+                kelas: String(x.kelas || x.class || "Umum")
+              };
+            });
+          }
         }
+
         // 2. Baca koleksi LMS
         for (const colName of ["lms_guru", "lms_materi", "lms_kuis", "lms_nilai"]) {
           const snap = await getDocs(collection(fsDb, colName));
@@ -541,8 +592,10 @@
 
     window.handleLoginSiswa = (e) => {
       e.preventDefault();
-      const nis = document.getElementById("inputNis").value.trim();
-      const found = dbData.siswa.find(s => String(s.nis).trim() === nis);
+      const input = document.getElementById("inputNis").value.trim();
+      const found = dbData.siswa.find(
+        s => String(s.nis || "").trim() === input || String(s.nisn || "").trim() === input
+      );
       if (!found) {
         const err = document.getElementById("loginError");
         err.textContent = "NIS/NISN tidak ditemukan. Hubungi Admin/Wali Kelas.";
@@ -994,6 +1047,7 @@
       const obj = {
         id: "s_" + Date.now(),
         nis: document.getElementById("sNis").value.trim(),
+        nisn: "",
         nama: document.getElementById("sNama").value.trim(),
         kelas: document.getElementById("sKelas").value.trim()
       };
@@ -1015,7 +1069,8 @@
     function renderStaffSiswa() {
       document.getElementById("staffSiswaBody").innerHTML = dbData.siswa.map(s => `
         <tr>
-          <td class="p-2 border font-mono">${s.nis}</td>
+          <td class="p-2 border font-mono">${s.nis || "-"}</td>
+          <td class="p-2 border font-mono">${s.nisn || "-"}</td>
           <td class="p-2 border font-semibold">${s.nama}</td>
           <td class="p-2 border">${s.kelas}</td>
           <td class="p-2 border text-center">
