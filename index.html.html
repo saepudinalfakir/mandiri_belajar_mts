@@ -1173,6 +1173,7 @@
       e.preventDefault();
       const obj = {
         id: "m_" + Date.now(),
+        waktu: new Date().toLocaleString("id-ID"),
         judul: document.getElementById("matJudul").value.trim(),
         mapel: document.getElementById("matMapel").value.trim(),
         kelas: document.getElementById("matKelas").value,
@@ -1205,7 +1206,7 @@
             <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">${m.mapel} • Kelas ${m.kelas}</span>
             <h4 class="font-bold text-xs mt-1">${m.judul}</h4>
             <p class="text-[11px] text-slate-500 mt-0.5">${m.isi.substring(0, 120)}${m.isi.length > 120 ? "..." : ""}</p>
-            <p class="text-[10px] text-slate-400 mt-1">Pembuat: ${m.authorName || m.authorUser}</p>
+            <p class="text-[10px] text-slate-400 mt-1">Pembuat: ${m.authorName || m.authorUser} • Waktu: ${m.waktu || "-"}</p>
           </div>
           <button onclick="deleteMateri('${m.id}')" class="text-[11px] text-red-600 font-bold hover:underline">Hapus</button>
         </div>
@@ -1312,6 +1313,7 @@
       }
       const obj = {
         id: "q_" + Date.now(),
+        waktu: new Date().toLocaleString("id-ID"),
         judul: document.getElementById("qzJudul").value.trim(),
         mapel: document.getElementById("qzMapel").value.trim(),
         kelas: document.getElementById("qzKelas").value,
@@ -1349,7 +1351,7 @@
           <div>
             <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-100 text-amber-800">${q.mapel} • Kelas ${q.kelas} • ${pg} PG, ${isian} Isian</span>
             <h4 class="font-bold text-xs mt-1">${q.judul}</h4>
-            <p class="text-[10px] text-slate-400">Pembuat: ${q.authorName || q.authorUser}</p>
+            <p class="text-[10px] text-slate-400">Pembuat: ${q.authorName || q.authorUser} • Waktu: ${q.waktu || "-"}</p>
           </div>
           <button onclick="deleteQuiz('${q.id}')" class="text-[11px] text-red-600 font-bold hover:underline">Hapus</button>
         </div>
