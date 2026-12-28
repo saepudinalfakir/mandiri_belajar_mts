@@ -154,7 +154,8 @@
           <form onsubmit="submitStudentPhoto(event)" class="space-y-3">
             <div>
               <label class="text-xs font-semibold text-slate-600">Mata Pelajaran</label>
-              <input type="text" id="upMapel" required class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-300 text-xs" placeholder="Contoh: Prakarya, SKI, IPA" />
+              <input type="text" id="upMapel" list="mapelOptionsList" required class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-300 text-xs" placeholder="Pilih atau ketik mapel (cth: SKI)" />
+              <datalist id="mapelOptionsList"></datalist>
             </div>
             <div>
               <label class="text-xs font-semibold text-slate-600">Judul Tugas / Produk</label>
@@ -333,7 +334,18 @@
       <!-- TAB BARU: KOREKSI FOTO TUGAS & JAWABAN ISIAN SISWA -->
       <div id="staffTugasPanel" class="hidden space-y-6">
         <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-4">
-          <h3 class="font-bold text-sm text-slate-800">Kiriman Foto Hasil Kerja / Produk Siswa</h3>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="font-bold text-sm text-slate-800">Kiriman Foto Hasil Kerja / Produk Siswa</h3>
+            <div class="flex items-center gap-2 no-print">
+              <select id="filterPhotoScope" onchange="renderStaffTugas()" class="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold bg-white">
+                <option value="mine">Sesuai Mapel Saya</option>
+                <option value="all">Tampilkan Semua Kiriman</option>
+              </select>
+              <button type="button" onclick="refreshStaffData()" id="btnRefreshStaff" class="px-3 py-1.5 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 text-xs font-bold hover:bg-amber-100">
+                ↻ Muat Ulang
+              </button>
+            </div>
+          </div>
           <div id="staffPhotoList" class="grid md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
         </div>
         <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-4">
@@ -823,10 +835,13 @@
     }
 
     function canStaffAccess(item) {
+      if (!currentUser) return false;
       if (currentUser.role === "admin") return true;
       if (item.authorUser && item.authorUser === currentUser.username) return true;
-      const myMapels = currentUser.mapel.toLowerCase().split(",").map(m => m.trim());
-      return myMapels.includes((item.mapel || "").toLowerCase().trim());
+      const itemMapel = String(item.mapel || "").toLowerCase().trim();
+      if (!itemMapel) return true;
+      const myMapels = String(currentUser.mapel || "").toLowerCase().split(",").map(m => m.trim()).filter(Boolean);
+      return myMapels.some(m => itemMapel === m || itemMapel.includes(m) || m.includes(itemMapel));
     }
 
     // =====================================================
@@ -1060,7 +1075,20 @@
       renderStudentUploads();
     };
 
+    function populateMapelOptions() {
+      const dl = document.getElementById("mapelOptionsList");
+      if (!dl) return;
+      const set = new Set();
+      (dbData.guru || []).forEach(g => {
+        String(g.mapel || "").split(",").forEach(m => { if (m.trim()) set.add(m.trim()); });
+      });
+      (dbData.materi || []).forEach(m => { if (m.mapel && m.mapel.trim()) set.add(m.mapel.trim()); });
+      (dbData.kuis || []).forEach(q => { if (q.mapel && q.mapel.trim()) set.add(q.mapel.trim()); });
+      dl.innerHTML = [...set].sort().map(m => `<option value="${m}"></option>`).join("");
+    }
+
     function renderStudentUploads() {
+      populateMapelOptions();
       const stuNis = String(currentUser.nis || "").trim();
       const stuNisn = String(currentUser.nisn || "").trim();
       const list = (dbData.foto_tugas || []).filter(f => {
@@ -1129,7 +1157,7 @@
       });
       if (tab === "materi") renderStaffMateri();
       if (tab === "kuis") renderStaffKuis();
-      if (tab === "tugas") renderStaffTugas();
+      if (tab === "tugas") { renderStaffTugas(); if (fsDb) syncFromFirestore(); }
       if (tab === "nilai") renderStaffNilai();
       if (tab === "guru") renderStaffGuru();
       if (tab === "siswa") renderStaffSiswa();
@@ -1330,9 +1358,19 @@
     }
 
     // KOREKSI FOTO TUGAS & JAWABAN ISIAN (GURU)
+    window.refreshStaffData = async () => {
+      const btn = document.getElementById("btnRefreshStaff");
+      if (btn) btn.textContent = "Memuat...";
+      await syncFromFirestore();
+      if (btn) btn.textContent = "↻ Muat Ulang";
+    };
+
     function renderStaffTugas() {
       // 1. Foto Tugas Siswa
-      const photos = (dbData.foto_tugas || []).filter(canStaffAccess);
+      const scopeEl = document.getElementById("filterPhotoScope");
+      const showAll = scopeEl && scopeEl.value === "all";
+      const allPhotos = dbData.foto_tugas || [];
+      const photos = showAll ? allPhotos : allPhotos.filter(canStaffAccess);
       document.getElementById("staffPhotoList").innerHTML = photos.length ? photos.map(f => `
         <div class="rounded-xl border border-slate-200 overflow-hidden bg-slate-50 flex flex-col">
           <a href="${f.foto}" target="_blank"><img src="${f.foto}" class="w-full h-44 object-cover bg-white" /></a>
@@ -1354,7 +1392,7 @@
             </div>
           </div>
         </div>
-      `).join("") : `<p class="text-xs text-slate-500 col-span-3">Belum ada kiriman foto hasil kerja siswa.</p>`;
+      `).join("") : `<p class="text-xs text-slate-500 col-span-3">${allPhotos.length > 0 && !showAll ? `Ada ${allPhotos.length} kiriman foto, tetapi belum cocok dengan nama mapel akun Anda (${currentUser.mapel}). Ubah pilihan di atas ke <b>Tampilkan Semua Kiriman</b> untuk melihatnya.` : 'Belum ada kiriman foto hasil kerja siswa.'}</p>`;
 
       // 2. Jawaban Isian
       const isians = dbData.nilai.filter(n => canStaffAccess(n) && n.hasIsian);
