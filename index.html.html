@@ -186,6 +186,17 @@
 
     <!-- ======================= DASHBOARD GURU & ADMIN ======================= -->
     <section id="staffView" class="hidden space-y-6">
+      <!-- Banner Sapaan Nama Guru / Admin (seperti di akun siswa) -->
+      <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-4 no-print">
+        <div>
+          <h2 class="text-lg font-extrabold text-slate-800">Halo, <span id="staffName" class="text-emerald-700"></span>!</h2>
+          <p class="text-xs text-slate-500">
+            <span id="staffRoleLabel" class="font-bold"></span> • Username: <span id="staffUsername" class="font-mono"></span>
+          </p>
+        </div>
+        <span id="staffMapelBadge" class="text-xs font-bold px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200"></span>
+      </div>
+
       <!-- Navigasi Tab Staff -->
       <div class="bg-white rounded-2xl p-3 border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-3 no-print">
         <div class="flex flex-wrap gap-2">
@@ -790,6 +801,10 @@
       } else {
         const isAdmin = currentUser.role === "admin";
         document.getElementById("badgeRole").textContent = isAdmin ? "Admin / Kamad" : "Guru • " + currentUser.mapel;
+        document.getElementById("staffName").textContent = currentUser.nama;
+        document.getElementById("staffRoleLabel").textContent = isAdmin ? "Admin / Kepala Madrasah" : "Guru Mata Pelajaran";
+        document.getElementById("staffUsername").textContent = currentUser.username || "-";
+        document.getElementById("staffMapelBadge").textContent = isAdmin ? "Semua Mata Pelajaran" : "Mapel: " + currentUser.mapel;
         document.getElementById("staffFilterInfo").textContent = isAdmin
           ? "Akses Penuh: Semua Mata Pelajaran"
           : "Filter Aktif: Hanya " + currentUser.mapel + " (" + currentUser.username + ")";
